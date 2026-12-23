@@ -8,6 +8,9 @@ export const GROUPS: Record<Group, { label: string; color: string }> = {
   flood: { label: 'Flood', color: '#199e70' },
 };
 
+/** An attacker who is blocked. Grey, because nothing gets through any more. */
+export const BLOCKED_COLOR = '#8a94a6';
+
 export const LEVELS: Record<Level, string> = { low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical' };
 
 export const plural = (n: number, word: string) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
@@ -30,11 +33,4 @@ export const clock = (ts: number) =>
 
 export function flag(code: string | null): string {
   return code && /^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map(c => 0x1f1a5 + c.charCodeAt(0))) : '';
-}
-
-/** Spread addresses from one country around its middle, always at the same spot for the same address. */
-export function spread(ip: string, lat: number, lng: number): [number, number] {
-  let h = 2166136261;
-  for (const c of ip) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-  return [lat + ((h % 1000) / 1000 - 0.5) * 4, lng + (((h >>> 10) % 1000) / 1000 - 0.5) * 6];
 }

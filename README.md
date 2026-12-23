@@ -12,6 +12,7 @@ ThreatMapX reads the logs your server already writes (nginx, Apache and SSH), fi
 
 - **Finds attacks in web requests:** SQL injection, cross-site scripting, reading private files, running commands, known exploits, and searches for secret files such as `.env`. Disguised payloads are decoded first.
 - **Finds attacks in behaviour:** floods, page guessing, and password guessing on SSH and on login pages. It raises an alarm when an SSH login works after many failures.
+- **Shows them on a globe you can use:** each line runs from the attacker's country to your server. Click a line for the details, click a country to see and block its attackers, filter by kind, or replay the last 24 hours. Places are approximate, because an address only shows its country.
 - **Explains them:** what the attack is, whether it seems to have worked, and what to do. It says so when a log can't answer that.
 - **Blocks them:** by hand or automatically, for an hour or forever, with nftables. The dashboard shows a block as active only after the server confirms it.
 - **Protects you from yourself:** it refuses to block private addresses, Cloudflare, and your own never-block list.
@@ -119,4 +120,4 @@ pip install -r requirements-ml.txt && python -m ml.train
 
 ## Credits
 
-Country data: [ip-location-db](https://github.com/sapics/ip-location-db) (CC0). Log data and attack datasets: listed in [docs/detection.md](docs/detection.md#data). Earth and sky pictures: [three-globe](https://github.com/vasturiano/three-globe) example images.
+Address to country data: [ip-location-db](https://github.com/sapics/ip-location-db) (CC0). Country shapes: [Natural Earth](https://www.naturalearthdata.com/) (public domain), in the edition with India's official borders, built by `scripts/make-countries.sh`. Log data and attack datasets: listed in [docs/detection.md](docs/detection.md#data). Earth and sky pictures: [three-globe](https://github.com/vasturiano/three-globe) example images.
