@@ -1,26 +1,14 @@
-import type { Config } from "tailwindcss";
+import type { Config } from 'tailwindcss';
 
 const config: Config = {
-  content: [
-    "./pages/**/*.{js,ts,jsx,tsx,mdx}",
-    "./components/**/*.{js,ts,jsx,tsx,mdx}",
-    "./app/**/*.{js,ts,jsx,tsx,mdx}",
-  ],
+  content: ['./components/**/*.{ts,tsx}', './app/**/*.{ts,tsx}', './lib/**/*.ts'],
   theme: {
     extend: {
-      fontFamily: {
-        sans: ['var(--font-sans)', 'sans-serif'],
-        mono: ['var(--font-mono)', 'monospace'],
+      fontFamily: { sans: ['var(--font-sans)', 'sans-serif'], mono: ['var(--font-mono)', 'monospace'] },
+      colors: {
+        ground: '#06080d', panel: '#0b0f16', raised: '#131925', line: '#222b3a',
+        ink: '#e6eaf1', muted: '#98a3b5', accent: '#ff8a3d', good: '#4cc38a', bad: '#ff7a78',
       },
-      animation: {
-        marquee: 'marquee 25s linear infinite',
-      },
-      keyframes: {
-        marquee: {
-          '0%': { transform: 'translateX(100vw)' },
-          '100%': { transform: 'translateX(-100%)' },
-        }
-      }
     },
   },
   plugins: [],
