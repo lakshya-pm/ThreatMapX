@@ -1,0 +1,12 @@
+.git
+.next
+out
+node_modules
+**/__pycache__
+**/.pytest_cache
+backend/ml
+backend/var
+backend/geoip
+backend/tests
+research
+docs
