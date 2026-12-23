@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 
 import pytest
@@ -92,3 +93,21 @@ def test_guess_source():
     assert guess_source([access("GET / HTTP/1.1")]) == "web"
     assert guess_source(["Dec 10 06:55:46 host sshd[1]: hello"]) == "ssh"
     assert guess_source(["a,b,c", "1,2,3"]) is None
+
+
+CADDY = {
+    "level": "info", "ts": 1766520000.25, "logger": "http.log.access.log0", "msg": "handled request",
+    "request": {"remote_ip": "198.51.100.7", "remote_port": "41342", "client_ip": "45.155.0.9", "proto": "HTTP/2.0", "method": "GET",
+                "host": "example.com", "uri": "/?id=1%27%20or%201=1--", "headers": {"User-Agent": ["curl/8"], "Referer": ["https://a.example/"]}},
+    "bytes_read": 0, "user_id": "", "duration": 0.0009, "size": 10900, "status": 200, "resp_headers": {"Server": ["Caddy"]}}
+
+
+def test_caddy_access_log():
+    r = parse_access(json.dumps(CADDY))
+    assert (r.ip, r.target, r.status, r.size, r.user_agent, r.ts) == ("45.155.0.9", "/?id=1%27%20or%201=1--", 200, 10900, "curl/8", 1766520000.25)
+    assert guess_source([json.dumps(CADDY)]) == "web"
+
+
+@pytest.mark.parametrize("line", ['{"level":"info","msg":"started"}', "{", '{"a":' * 3000, '{"request": 3}', json.dumps(CADDY | {"ts": "x"}), json.dumps(CADDY | {"status": None})])
+def test_other_caddy_lines_are_skipped(line):
+    assert parse_access(line) is None

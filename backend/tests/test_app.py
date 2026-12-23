@@ -1,70 +1,17 @@
 import gzip
-import time
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import ATTACKER, attack, failed_login, policy
 
 from threatmapx.app import create_app
 from threatmapx.blocking import refuse_reason
 from threatmapx.config import Settings
 
-ATTACKER = "45.155.0.9"
-
-
-def stamp(ts=None):
-    return time.strftime("%d/%b/%Y:%H:%M:%S +0000", time.gmtime(ts or time.time()))
-
-
-def attack(ip=ATTACKER, target="/?id=1%27%20union%20select%20password%20from%20users--%20", status=200):
-    return f'{ip} - - [{stamp()}] "GET {target} HTTP/1.1" {status} 512 "-" "curl/8"'
-
-
-def failed_login(ip=ATTACKER, kind="Failed", user="root", pid=1):
-    return f"{time.strftime('%Y-%m-%dT%H:%M:%S+00:00', time.gmtime())} host sshd[{pid}]: {kind} password for {user} from {ip} port 1 ssh2"
-
-
-@pytest.fixture
-def app(tmp_path):
-    return create_app(Settings(data_dir=tmp_path, password="correct horse", geoip_db=tmp_path / "none", frontend_dir=tmp_path / "none"))
-
-
-@pytest.fixture
-def client(app):
-    with TestClient(app) as c:
-        assert c.post("/api/login", json={"password": "correct horse"}).status_code == 200
-        yield c
-
-
-class Agent:
-    def __init__(self, client):
-        self.client = client
-        self.token = client.post("/api/servers", json={"name": "web-1", "country": "IN"}).json()["token"]
-        self.sent = 0
-
-    def post(self, path, body):
-        return self.client.post(path, json=body, headers={"Authorization": f"Bearer {self.token}"})
-
-    def logs(self, *lines, source="web", batch=None):
-        self.sent += 1
-        return self.post("/api/agent/logs", {"batch": batch or f"batch-{self.sent:04}", "source": source, "lines": lines})
-
-    def sync(self, applied=(), blocking="active"):
-        return self.post("/api/agent/sync", {"version": "3", "blocking": blocking, "applied": list(applied)}).json()
-
-
-@pytest.fixture
-def agent(client):
-    return Agent(client)
-
-
-def policy(client, **changes):
-    body = {"auto_block": True, "min_severity": 60, "hours": 24, "never_block": []} | changes
-    return client.put("/api/policy", json=body)
-
 
 # ── Access ──
 @pytest.mark.parametrize("method, path", [
-    ("GET", "/api/overview"), ("GET", "/api/incidents"), ("PATCH", "/api/incidents/1"), ("GET", "/api/incidents/1/model"), ("GET", "/api/servers"),
+    ("GET", "/api/overview"), ("GET", "/api/totals"), ("GET", "/api/incidents"), ("PATCH", "/api/incidents/1"), ("GET", "/api/incidents/1/model"), ("GET", "/api/servers"),
     ("POST", "/api/servers"), ("DELETE", "/api/servers/1"), ("POST", "/api/upload"), ("GET", "/api/blocks"), ("POST", "/api/blocks"),
     ("DELETE", "/api/blocks/1"), ("GET", "/api/policy"), ("PUT", "/api/policy"), ("GET", "/api/news"), ("GET", "/api/model"), ("POST", "/api/logout"),
     ("POST", "/api/agent/logs"), ("POST", "/api/agent/sync"),
@@ -207,3 +154,11 @@ def test_deleting_a_server_removes_its_data_and_token(client, agent):
     key = client.get("/api/servers").json()[0]["id"]
     client.delete(f"/api/servers/{key}")
     assert client.get("/api/incidents").json() == [] and agent.logs(attack()).status_code == 401
+
+
+def test_you_cannot_block_the_address_you_are_using(tmp_path):
+    settings = Settings(data_dir=tmp_path, password="x", trusted_proxies=1, geoip_db=tmp_path / "none", frontend_dir=tmp_path / "none")
+    with TestClient(create_app(settings), headers={"X-Forwarded-For": ATTACKER}) as c:
+        c.post("/api/login", json={"password": "x"})
+        assert "using now" in c.post("/api/blocks", json={"ip": ATTACKER}).json()["detail"]
+        assert c.post("/api/blocks", json={"ip": "45.155.0.10"}).status_code == 201

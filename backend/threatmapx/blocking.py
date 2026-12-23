@@ -35,11 +35,15 @@ def refuse_reason(ip: str, never_block: list[str]) -> str | None:
     if any(network.version == n.version and network.subnet_of(n) for n in CLOUDFLARE):
         return ("This address belongs to Cloudflare, so blocking it would block real visitors. "
                 "Set up real_ip in nginx to see the visitor's own address.")
-    for entry in never_block:
-        allowed = ipaddress.ip_network(entry, strict=False)
-        if network.version == allowed.version and network.overlaps(allowed):
-            return "This address is on your never-block list."
+    if on_list(ip, never_block):
+        return "This address is on your never-block list."
     return None
+
+
+def on_list(ip: str, never_block: list[str]) -> bool:
+    network = parse_target(ip)
+    lists = [ipaddress.ip_network(entry, strict=False) for entry in never_block]
+    return network is not None and any(n.version == network.version and n.overlaps(network) for n in lists)
 
 
 def display(ip: str) -> str:

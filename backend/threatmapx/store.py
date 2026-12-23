@@ -16,7 +16,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS servers(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, token_hash TEXT UNIQUE, created REAL NOT NULL,
   country TEXT, last_seen REAL, agent_version TEXT, blocking TEXT, blocking_detail TEXT, applied TEXT DEFAULT '[]',
-  lines INTEGER DEFAULT 0, unread_lines INTEGER DEFAULT 0);
+  lines INTEGER DEFAULT 0, unread_lines INTEGER DEFAULT 0, test INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS incidents(
   id INTEGER PRIMARY KEY, server_id INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
   ip TEXT NOT NULL, category TEXT NOT NULL, severity INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'open',
@@ -26,12 +26,15 @@ CREATE INDEX IF NOT EXISTS incidents_recent ON incidents(last_seen DESC);
 CREATE INDEX IF NOT EXISTS incidents_ip ON incidents(ip);
 CREATE TABLE IF NOT EXISTS blocks(
   id INTEGER PRIMARY KEY, ip TEXT NOT NULL, reason TEXT NOT NULL, made_by TEXT NOT NULL, incident_id INTEGER,
-  created REAL NOT NULL, expires REAL, removed REAL);
+  created REAL NOT NULL, expires REAL, removed REAL, confirmed REAL);
 CREATE TABLE IF NOT EXISTS traffic(server_id INTEGER, hour INTEGER, lines INTEGER, flagged INTEGER, PRIMARY KEY(server_id, hour));
 CREATE TABLE IF NOT EXISTS known_logins(ip TEXT PRIMARY KEY, last_seen REAL);
 CREATE TABLE IF NOT EXISTS batches(server_id INTEGER, batch TEXT, ts REAL, PRIMARY KEY(server_id, batch));
 CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, expires REAL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS totals(key TEXT PRIMARY KEY, n INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS total_ips(ip TEXT PRIMARY KEY, attacked INTEGER DEFAULT 0, blocked INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS watched_hours(hour INTEGER PRIMARY KEY);
 """
 
 DEFAULT_POLICY = {"auto_block": False, "min_severity": 60, "hours": 24, "never_block": []}
@@ -50,6 +53,10 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.lock = threading.RLock()
         self.db.executescript("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;" + SCHEMA)
+        # Databases made by an earlier version lack these columns.
+        for table, column in (("servers", "test INTEGER NOT NULL DEFAULT 0"), ("blocks", "confirmed REAL")):
+            if column.split()[0] not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
 
     @contextmanager
     def write(self) -> Iterator[sqlite3.Connection]:
@@ -133,9 +140,9 @@ class Store:
                 (ip, reason, made_by, incident_id, now, now + hours * 3600 if hours else None))
         return self.one("SELECT * FROM blocks WHERE id=?", cursor.lastrowid)
 
-    def prune(self, retention_days: int) -> None:
+    def prune(self, old: float) -> None:
+        """Delete what live servers reported before this moment. Use totals.prune, which keeps the figures."""
         now = time.time()
-        old = now - retention_days * 86400
         with self.write() as db:
             # Uploaded files are often old, so they are kept until the owner deletes them.
             db.execute("DELETE FROM incidents WHERE last_seen < ? AND server_id IN (SELECT id FROM servers WHERE kind='agent')", (old,))

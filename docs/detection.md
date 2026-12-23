@@ -2,7 +2,7 @@
 
 ## The path of a log line
 
-1. **Parse.** `parsers.py` reads nginx and Apache access logs (common and combined format) and OpenSSH messages.
+1. **Parse.** `parsers.py` reads nginx and Apache access logs (common and combined format), Caddy's JSON logs and OpenSSH messages.
 2. **Decode.** `normalize.py` undoes the tricks used to hide a payload: URL encoding applied several times, HTML entities, unusual Unicode, SQL comments, mixed case. Every rule then sees one plain form.
 3. **Look at the request.** About 30 rules in `rules.py` match known attack text. A small statistical model looks at requests that no rule matched.
 4. **Look at the behaviour.** `detector.py` counts what each address does over time: floods, page guessing, password guessing.

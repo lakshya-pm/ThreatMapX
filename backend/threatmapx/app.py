@@ -17,7 +17,7 @@ from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from threatmapx import __version__, blocking, geo, news
+from threatmapx import __version__, blocking, geo, news, totals
 from threatmapx.auth import COOKIE, SESSION_SECONDS, Auth
 from threatmapx.config import Settings
 from threatmapx.hub import Hub
@@ -39,6 +39,7 @@ class Login(BaseModel):
 class NewServer(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     country: str | None = Field(default=None, pattern="^[A-Z]{2}$")
+    test: bool = False  # left out of the lifetime totals
 
 
 class Batch(BaseModel):
@@ -118,7 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         async def housekeeping() -> None:
             while True:
-                await asyncio.to_thread(store.prune, settings.retention_days)
+                await asyncio.to_thread(totals.prune, store, settings.retention_days)
                 await asyncio.sleep(3600)
         task = asyncio.create_task(housekeeping())
         yield
@@ -214,6 +215,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def overview() -> dict:
         return service.overview()
 
+    @app.get("/api/totals", dependencies=Owner)
+    def get_totals() -> dict:
+        return totals.view(store)
+
     @app.get("/api/incidents", dependencies=Owner)
     def incidents(limit: int = 200, before: float | None = None, server_id: int | None = None, ip: str | None = None) -> list[dict]:
         return service.incidents(max(1, min(limit, 500)), before, server_id, ip)
@@ -239,7 +244,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/servers", dependencies=Owner, status_code=201)
     def add_server(body: NewServer) -> dict:
-        server, token = service.add_server(body.name.strip() or "Server", country=body.country)
+        server, token = service.add_server(body.name.strip() or "Server", country=body.country, test=body.test)
         hub.publish({"type": "servers"})
         return {"server": server, "token": token}
 
@@ -264,7 +269,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise HTTPException(422, "That .gz file is damaged.") from error
             source = guess_source(lines)
             if source is None:
-                raise HTTPException(422, "This doesn't look like an nginx or Apache access log, or an SSH log.")
+                raise HTTPException(422, "This doesn't look like an nginx, Apache or Caddy access log, or an SSH log.")
             server, _ = service.add_server(re.sub(r"[^\w .\-()]", "_", name)[:60] or "Uploaded log", kind="upload")
             row = store.one("SELECT * FROM servers WHERE id=?", server["id"])
             result = service.ingest(row, source, lines, live=False)
@@ -278,7 +283,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return [service.block_view(b) for b in store.active_blocks()]
 
     @app.post("/api/blocks", dependencies=Owner, status_code=201)
-    def add_block(body: NewBlock) -> dict:
+    def add_block(body: NewBlock, request: Request) -> dict:
+        if client_key(body.ip.strip().partition("/")[0]) == client_key(peer(request)):
+            raise HTTPException(422, "This is the address you are using now. Blocking it would lock you out.")
         incident = service.incident(body.incident_id) if body.incident_id else None
         try:
             return service.block(body.ip, incident["label"] if incident else "Blocked by hand", body.hours, body.incident_id)

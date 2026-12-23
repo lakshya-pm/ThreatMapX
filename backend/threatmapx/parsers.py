@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ipaddress
+import json
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -43,7 +44,7 @@ def client_key(raw: str) -> str | None:
     return str(ip)
 
 
-# ── Web access logs: common and combined format, with an optional vhost in front ──────────────
+# ── Web access logs: common and combined format with an optional vhost in front, or Caddy's JSON ───────────────
 _QUOTED = r'"((?:[^"\\]|\\.)*)"'
 _ACCESS = re.compile(
     r"^(?:[\w.\-]+(?::\d+)? )?"
@@ -65,7 +66,26 @@ def _access_time(text: str) -> float:
     ).timestamp()
 
 
+def _parse_caddy(line: str) -> HttpRequest | None:
+    """Caddy writes one JSON object per request."""
+    try:
+        entry = json.loads(line)
+        request = entry["request"]
+        ip = client_key(request.get("client_ip") or request["remote_ip"])
+        if ip is None:
+            return None
+        headers = request.get("headers") or {}
+        return HttpRequest(
+            ts=float(entry["ts"]), ip=ip, method=str(request["method"]).upper(), target=str(request["uri"]),
+            status=int(entry["status"]), size=int(entry["size"]), referer=str((headers.get("Referer") or [""])[0]),
+            user_agent=str((headers.get("User-Agent") or [""])[0]))
+    except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
+        return None
+
+
 def parse_access(line: str) -> HttpRequest | None:
+    if line.startswith("{"):
+        return _parse_caddy(line)
     m = _ACCESS.match(line)
     if not m:
         return None

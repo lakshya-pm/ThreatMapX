@@ -24,13 +24,14 @@ function Connect({ onDone, onAdded }: { onDone: () => void; onAdded: () => void 
   const [web, setWeb] = useState('/var/log/nginx/access.log');
   const [ssh, setSsh] = useState('journal');
   const [block, setBlock] = useState(true);
+  const [test, setTest] = useState(false);
   const [token, setToken] = useState('');
   const [error, setError] = useState('');
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault(); setError('');
     try {
-      const made = await api<{ token: string }>('/api/servers', { method: 'POST', body: { name } });
+      const made = await api<{ token: string }>('/api/servers', { method: 'POST', body: { name, test } });
       setToken(made.token); onAdded();
     } catch (problem) { setError(problem instanceof Error ? problem.message : 'That did not work.'); }
   };
@@ -58,12 +59,14 @@ function Connect({ onDone, onAdded }: { onDone: () => void; onAdded: () => void 
       <h3 className="text-base font-semibold">Connect a server</h3>
       <label className="block">Name<input className="field mt-1" required maxLength={60} value={name} onChange={e => setName(e.target.value)} placeholder="Shop website" autoFocus /></label>
       <label className="block">Web access log<input className="field mt-1 font-mono" value={web} onChange={e => setWeb(e.target.value)} />
-        <span className="mt-1 block text-[13px] text-muted">For Apache on Ubuntu, use /var/log/apache2/access.log. Leave empty to skip.</span></label>
+        <span className="mt-1 block text-[13px] text-muted">For Apache on Ubuntu, use /var/log/apache2/access.log. Caddy’s JSON logs work too. Leave empty to skip.</span></label>
       <label className="block">SSH log<select className="field mt-1" value={ssh} onChange={e => setSsh(e.target.value)}>
         <option value="journal">System journal (most servers since 2023)</option><option value="/var/log/auth.log">/var/log/auth.log (Debian, Ubuntu)</option>
         <option value="/var/log/secure">/var/log/secure (Red Hat, Fedora)</option><option value="">Don’t watch SSH</option></select></label>
       <label className="flex items-start gap-2.5"><input type="checkbox" className="mt-0.5 accent-accent" checked={block} onChange={e => setBlock(e.target.checked)} />
         <span>Allow blocking from this dashboard<span className="block text-[13px] text-muted">Uses the server’s own firewall (nftables). Nothing is blocked until you say so.</span></span></label>
+      <label className="flex items-start gap-2.5"><input type="checkbox" className="mt-0.5 accent-accent" checked={test} onChange={e => setTest(e.target.checked)} />
+        <span>This is a test server<span className="block text-[13px] text-muted">Its attacks are left out of your totals.</span></span></label>
       {error && <p role="alert" className="text-bad">{error}</p>}
       <div className="flex gap-2"><button className="btn btn-main" type="submit">Get the command</button><button className="btn" type="button" onClick={onDone}>Cancel</button></div>
     </form>
@@ -110,7 +113,7 @@ export default function Servers({ servers, sources, onChanged }: { servers: Serv
         <li key={s.id} className="flex items-start gap-3 border-b border-line px-5 py-4 text-sm">
           <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${s.kind === 'upload' ? 'bg-muted' : s.online ? 'bg-good' : 'bg-bad'}`} aria-hidden />
           <div className="min-w-0 flex-1">
-            <p className="break-words font-medium">{s.name}</p>
+            <p className="break-words font-medium">{s.name}{s.test && <span className="font-normal text-muted"> (test, not in your totals)</span>}</p>
             <p className="text-muted">{state(s)}</p>
             {sources?.filter(x => x.name === s.name).map(x => <p key={x.name} className="mt-1 text-muted">{x.about} <a className="text-accent hover:underline" href={x.url} target="_blank" rel="noreferrer">Source</a></p>)}
             {s.kind === 'agent' && s.blocking && <p className={s.blocking === 'error' ? 'text-bad' : 'text-muted'}>{s.blocking === 'active' ? 'Blocking is on' : s.blocking === 'off' ? 'Blocking is off. Reinstall the agent with --block to turn it on.' : `Blocking failed: ${s.blocking_detail}`}</p>}

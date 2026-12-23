@@ -1,6 +1,6 @@
 'use client';
 
-import { Ban, Server as ServerIcon, Settings as SettingsIcon, ShieldAlert, Siren } from 'lucide-react';
+import { Ban, ChartNoAxesColumn, Server as ServerIcon, Settings as SettingsIcon, ShieldAlert, Siren } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import Activity from '@/components/Activity';
 import Blocks from '@/components/Blocks';
@@ -13,6 +13,7 @@ import Login from '@/components/Login';
 import Replay from '@/components/Replay';
 import Servers, { UploadButton } from '@/components/Servers';
 import Settings from '@/components/Settings';
+import Totals from '@/components/Totals';
 import { api } from '@/lib/api';
 import { groupAttackers } from '@/lib/attackers';
 import { matches, NO_FILTERS } from '@/lib/filters';
@@ -21,10 +22,11 @@ import { useMonitor } from '@/lib/useMonitor';
 import { useNow } from '@/lib/useNow';
 import { type Recording, useReplay } from '@/lib/useReplay';
 
-type Tab = 'attacks' | 'blocked' | 'servers' | 'settings';
+type Tab = 'attacks' | 'blocked' | 'servers' | 'totals' | 'settings';
 const TABS: { key: Tab; label: string; icon: typeof Siren }[] = [
   { key: 'attacks', label: 'Attacks', icon: Siren }, { key: 'blocked', label: 'Blocked', icon: Ban },
-  { key: 'servers', label: 'Servers', icon: ServerIcon }, { key: 'settings', label: 'Settings', icon: SettingsIcon },
+  { key: 'servers', label: 'Servers', icon: ServerIcon }, { key: 'totals', label: 'Totals', icon: ChartNoAxesColumn },
+  { key: 'settings', label: 'Settings', icon: SettingsIcon },
 ];
 
 function Stat({ value, label, strong }: { value: number; label: string; strong?: boolean }) {
@@ -113,8 +115,8 @@ export default function Home() {
           <nav className="flex border-b border-line px-3" aria-label="Sections">
             {TABS.map(t => (
               <button key={t.key} onClick={() => setTab(t.key)} aria-current={tab === t.key ? 'page' : undefined}
-                className={`-mb-px flex items-center gap-1.5 border-b-2 px-2.5 py-2.5 text-sm ${tab === t.key ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink'}`}>
-                <t.icon size={15} aria-hidden />{t.label}
+                className={`-mb-px flex items-center gap-1.5 border-b-2 px-2 py-2.5 text-sm ${tab === t.key ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink'}`}>
+                <t.icon size={15} className="hidden sm:block" aria-hidden />{t.label}
               </button>
             ))}
           </nav>
@@ -137,6 +139,7 @@ export default function Home() {
           </>}
           {tab === 'blocked' && <Blocks blocks={blocks} sample={sample} onChanged={() => void monitor.reload()} />}
           {tab === 'servers' && <Servers servers={servers} sources={sample ? monitor.sources : null} onChanged={() => void monitor.reload()} />}
+          {tab === 'totals' && <Totals sample={sample} />}
           {tab === 'settings' && <Settings sample={sample} onLogout={async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); void monitor.start(); }} />}
           {selected && (
             <IncidentPanel key={selected.id} incident={selected} block={blocked.get(selected.ip)} serverName={servers.find(s => s.id === selected.server_id)?.name ?? 'this server'}

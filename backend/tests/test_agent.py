@@ -82,3 +82,11 @@ def test_firewall_refuses_dangerous_addresses(monkeypatch):
     assert "127.0.0.1" not in scripts[0] and "45.9.9.9" not in scripts[0] and "45.7.7.7" not in scripts[0] and "flush" not in scripts[0]
     firewall.apply(block, never_block=["45.7.0.0/16"])
     assert len(scripts) == 1  # nothing changed, so nothing is rewritten
+
+
+def test_rescue_port_is_let_through_before_any_block(monkeypatch):
+    scripts = []
+    monkeypatch.setattr(agent.shutil, "which", lambda _: "/usr/sbin/nft")
+    monkeypatch.setattr(agent.subprocess, "run", lambda *a, **k: scripts.append(k["input"].decode()) or type("R", (), {"returncode": 0}))
+    agent.Firewall(True, [], rescue_port=2222, ssh_port=22).apply([{"ip": "45.155.0.9", "expires": None}], [])
+    assert scripts[0].index("tcp dport 2222 accept") < scripts[0].index("@v4 counter drop") and "tcp dport 2222 redirect to :22" in scripts[0]

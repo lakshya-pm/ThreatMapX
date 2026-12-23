@@ -27,7 +27,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = "3.0.0"
+VERSION = "3.1.0"
 MAX_LINES = 2000
 MAX_READ = 2 * 1024 * 1024
 MAX_LINE = 16000
@@ -172,10 +172,13 @@ class Firewall:
 
     The rule sits in the prerouting hook, before Docker forwards packets to published ports. A rule in
     the usual input chain would never see traffic to a container.
+
+    The rescue port is a second way in to SSH that no block applies to, so a wrong block can't lock you out.
     """
 
-    def __init__(self, enabled, protected):
+    def __init__(self, enabled, protected, rescue_port=None, ssh_port=22):
         self.enabled, self.protected = enabled, protected
+        self.rescue_port, self.ssh_port = rescue_port, ssh_port
         self.state, self.detail = ("active" if enabled else "off"), ""
         self.current = None
         if enabled and not shutil.which("nft"):
@@ -216,11 +219,14 @@ class Firewall:
             elements = " elements = { %s }" % ", ".join(items) if items else ""
             return "  set %s { type %s; flags %s;%s }\n" % (name, kind, flags, elements)
 
+        open_door = "    tcp dport %d accept\n" % self.rescue_port if self.rescue_port else ""
+        rescue = ("  chain rescue { type nat hook prerouting priority dstnat; policy accept;\n"
+                  "    tcp dport %d redirect to :%d\n  }\n" % (self.rescue_port, self.ssh_port)) if self.rescue_port else ""
         script = (
             "table inet {t} {{}}\ndelete table inet {t}\ntable inet {t} {{\n".format(t=TABLE)
             + named_set("v4", "ipv4_addr", "timeout", v4) + named_set("v6", "ipv6_addr", "interval, timeout", v6)
             + "  chain guard { type filter hook prerouting priority raw; policy accept;\n"
-              "    ip saddr @v4 counter drop\n    ip6 saddr @v6 counter drop\n  }\n}\n")
+            + open_door + "    ip saddr @v4 counter drop\n    ip6 saddr @v6 counter drop\n  }\n" + rescue + "}\n")
         done = subprocess.run(["nft", "-f", "-"], input=script.encode(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if done.returncode:
             reason = done.stdout.decode("utf-8", "replace").strip().splitlines()[:1]
@@ -287,7 +293,8 @@ def run(options):
         sources += [FileSource("web", match, state, history) for match in matches]
     for path in options.get("ssh", []):
         sources.append(JournalSource(history) if path == "journal" else FileSource("ssh", path, state, history))
-    firewall = Firewall(options.get("block", False), server_addresses(options["server"]) + options.get("never_block", []))
+    firewall = Firewall(options.get("block", False), server_addresses(options["server"]) + options.get("never_block", []),
+                        options.get("rescue_port"), options.get("ssh_port") or 22)
     stop = threading.Event()
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, lambda *_: stop.set())
@@ -409,10 +416,12 @@ def main():
     parser.add_argument("--config", help="read all options from this JSON file")
     parser.add_argument("--server", help="address of your ThreatMapX server")
     parser.add_argument("--token", default=os.environ.get("THREATMAPX_TOKEN"), help="token shown when you added this server")
-    parser.add_argument("--web", action="append", default=[], metavar="FILE", help="nginx or Apache access log (repeatable, wildcards allowed)")
+    parser.add_argument("--web", action="append", default=[], metavar="FILE", help="nginx, Apache or Caddy access log (repeatable, wildcards allowed)")
     parser.add_argument("--ssh", action="append", default=[], metavar="FILE", help="SSH log file, or 'journal' for the systemd journal")
     parser.add_argument("--block", action="store_true", help="apply the block list with nftables (needs root)")
     parser.add_argument("--never-block", action="append", default=[], metavar="ADDRESS", help="address or range this agent must never block")
+    parser.add_argument("--rescue-port", type=int, metavar="PORT", help="second port for SSH that no block applies to. Use it only if SSH accepts keys and no passwords")
+    parser.add_argument("--ssh-port", type=int, default=22, metavar="PORT", help="port your SSH server listens on")
     parser.add_argument("--history", action="store_true", help="also read what is already in the log files")
     parser.add_argument("--state", help="file that remembers the position in each log")
     parser.add_argument("--allow-http", action="store_true", help="allow an unencrypted connection to another machine")

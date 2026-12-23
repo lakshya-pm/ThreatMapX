@@ -8,7 +8,7 @@ import threading
 import time
 from collections.abc import Callable, Iterable
 
-from threatmapx import blocking, geo
+from threatmapx import blocking, geo, totals
 from threatmapx.catalog import CATEGORIES, level
 from threatmapx.detector import INCIDENT_GAP, Detector, Incident
 from threatmapx.explain import explain
@@ -29,11 +29,11 @@ class Service:
         self.lock = threading.RLock()  # one batch at a time, so detection sees lines in order
 
     # ── Servers ──
-    def add_server(self, name: str, kind: str = "agent", country: str | None = None) -> tuple[dict, str]:
+    def add_server(self, name: str, kind: str = "agent", country: str | None = None, test: bool = False) -> tuple[dict, str]:
         token = "tmx_" + secrets.token_urlsafe(32)
         with self.store.write() as db:
-            cursor = db.execute("INSERT INTO servers(name,kind,token_hash,created,country) VALUES(?,?,?,?,?)",
-                                (name, kind, digest(token) if kind == "agent" else None, time.time(), country))
+            cursor = db.execute("INSERT INTO servers(name,kind,token_hash,created,country,test) VALUES(?,?,?,?,?,?)",
+                                (name, kind, digest(token) if kind == "agent" else None, time.time(), country, int(test)))
         return self.server_view(self.store.one("SELECT * FROM servers WHERE id=?", cursor.lastrowid)), token
 
     def server_by_token(self, token: str) -> dict | None:
@@ -41,6 +41,7 @@ class Service:
 
     def delete_server(self, server_id: int) -> None:
         with self.lock, self.store.write() as db:
+            totals.keep_server(self.store, server_id)
             db.execute("DELETE FROM traffic WHERE server_id=?", (server_id,))
             db.execute("DELETE FROM batches WHERE server_id=?", (server_id,))
             db.execute("DELETE FROM servers WHERE id=?", (server_id,))
@@ -50,7 +51,7 @@ class Service:
     def server_view(row: dict) -> dict:
         online = bool(row["last_seen"] and time.time() - row["last_seen"] < 90)
         return {k: row[k] for k in ("id", "name", "kind", "created", "last_seen", "agent_version", "blocking",
-                                    "blocking_detail", "lines", "unread_lines")} | {"online": online, "place": geo.place(row["country"])}
+                                    "blocking_detail", "lines", "unread_lines")} | {"online": online, "test": bool(row["test"]), "place": geo.place(row["country"])}
 
     # ── Ingest ──
     def _detector(self, server_id: int) -> Detector:
@@ -173,6 +174,7 @@ class Service:
         with self.store.write() as db:
             db.execute("UPDATE servers SET last_seen=?, agent_version=?, blocking=?, blocking_detail=?, applied=? WHERE id=?",
                        (time.time(), version, state, detail, json.dumps(applied), server["id"]))
+            totals.note_contact(self.store, server, applied)
         if state != server["blocking"] or applied != json.loads(server["applied"] or "[]"):
             self.publish({"type": "servers"})
         return {"blocks": [{"ip": b["ip"], "expires": b["expires"]} for b in self.store.active_blocks()],

@@ -64,6 +64,7 @@ export interface Server {
   lines: number;
   unread_lines: number;
   online: boolean;
+  test?: boolean;
   place: Place;
 }
 
@@ -88,6 +89,20 @@ export interface Overview {
   lines: number;
   unread_lines: number;
   hours: { hour: number; lines: number; flagged: number }[];
+}
+
+/** Lifetime figures from real traffic only. */
+export interface Totals {
+  since: number | null;
+  days: number;
+  hours: number;
+  attacks: number;
+  attackers: number;
+  blocked: number;
+  reviewed: number;
+  false_alarms: number;
+  lines: number;
+  kinds: { label: string; count: number }[];
 }
 
 export interface Policy {

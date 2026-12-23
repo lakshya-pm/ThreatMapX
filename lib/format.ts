@@ -13,7 +13,7 @@ export const BLOCKED_COLOR = '#8a94a6';
 
 export const LEVELS: Record<Level, string> = { low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical' };
 
-export const plural = (n: number, word: string) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
+export const plural = (n: number, word: string, many = `${word}s`) => `${n.toLocaleString('en')} ${n === 1 ? word : many}`;
 
 export function ago(ts: number, now: number): string {
   const s = Math.max(0, now - ts);

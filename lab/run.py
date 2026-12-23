@@ -65,7 +65,7 @@ def lines_in_incidents(path, parse, method):
 def main():
     call("/api/login", {"password": "lab"})
     if not inside("victim", "sh", "-c", "cat /shared/token 2>/dev/null || true").strip():
-        token = call("/api/servers", {"name": "Lab shop", "country": "IN"})["token"]
+        token = call("/api/servers", {"name": "Lab shop", "country": "IN", "test": True})["token"]
         inside("victim", "sh", "-c", f"echo {token} > /shared/token")
         time.sleep(3)
 
