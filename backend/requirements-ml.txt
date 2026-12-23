@@ -1,0 +1,4 @@
+# Only needed to retrain the request model. The app itself runs without these.
+-r requirements.txt
+numpy>=2,<3
+scikit-learn>=1.6,<1.11

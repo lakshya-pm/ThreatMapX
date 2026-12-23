@@ -1,0 +1,91 @@
+{
+  "target_false_positive_rate": 0.001,
+  "cross_source": {
+    "train httpparams, test fwaf": {
+      "attacks": 37656,
+      "benign": 817,
+      "recall": {
+        "rules": 0.8083,
+        "model": 0.3515,
+        "both": 0.815
+      },
+      "false_positives": {
+        "model": 1
+      },
+      "share_of_rule_misses_found_by_model": 0.0352
+    },
+    "train fwaf, test httpparams": {
+      "attacks": 11728,
+      "benign": 12384,
+      "recall": {
+        "rules": 0.9708,
+        "model": 0.8625,
+        "both": 0.9985
+      },
+      "false_positives": {
+        "rules": 0,
+        "model": 14,
+        "both": 14
+      },
+      "share_of_rule_misses_found_by_model": 0.9474
+    }
+  },
+  "random_split": {
+    "attacks": 7429,
+    "benign": 3321,
+    "recall": {
+      "rules": 0.8503,
+      "model": 0.897,
+      "both": 0.9254
+    },
+    "false_positives": {
+      "model": 0
+    },
+    "share_of_rule_misses_found_by_model": 0.5018
+  },
+  "csic2010_unseen": {
+    "attacks": 7047,
+    "benign": 4589,
+    "recall": {
+      "rules": 0.2097,
+      "model": 0.1899,
+      "both": 0.2544
+    },
+    "false_positives": {
+      "rules": 0,
+      "model": 0,
+      "both": 0
+    },
+    "share_of_rule_misses_found_by_model": 0.0566
+  },
+  "ordinary_text_unseen": {
+    "texts": 6058,
+    "model_false_positives": 0,
+    "rules_false_positives": 0
+  },
+  "real_site": {
+    "requests": 10000,
+    "distinct_targets": 1498,
+    "requests_scored_by_model": 179,
+    "model_flagged": 5,
+    "flagged_targets": [
+      "/presentations/vim/+++++++++++++++++++++++++++++++++++Result:+�����������+�������+\"newkoversjup\";+ReCaptcha+�����������;+(JS);+������������������;+��+�������+��",
+      "/scripts//\"${WEBLOC}/view.php/?file=${linkto}\\\"",
+      "/scripts//\"${WEBLOC}/view.php?file=${linkto}\\\""
+    ]
+  },
+  "max_gap_to_scikit_learn": 1e-05,
+  "threshold": 0.95,
+  "model": {
+    "kind": "logistic regression over character n-grams",
+    "trained_at": "2026-12-23",
+    "attack_examples": 16021,
+    "benign_examples": 13521,
+    "sources": [
+      "HttpParamsDataset",
+      "FWAF",
+      "AG News"
+    ],
+    "ngrams": 20000
+  }
+}
