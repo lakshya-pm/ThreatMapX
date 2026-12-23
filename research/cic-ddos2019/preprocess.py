@@ -1,5 +1,5 @@
 """
-ml/preprocess.py — Feature Engineering and Preprocessing Pipeline
+Feature Engineering and Preprocessing Pipeline
 Includes StandardScaler + SMOTE (training only).
 SMOTE reference: O'Brien et al. 2023 (Paper 7 in gap analysis).
 """
@@ -160,13 +160,13 @@ def preprocess_single(
     return X_scaled
 
 
-def save_feature_list(selected_features: list[str], path: str = './ml/models/features.json') -> None:
+def save_feature_list(selected_features: list[str], path: str = './results/features.json') -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, 'w') as f:
         json.dump(selected_features, f, indent=2)
     print(f'[PREPROCESS] Saved feature list -> {path} ({len(selected_features)} features)')
 
 
-def load_feature_list(path: str = './ml/models/features.json') -> list[str]:
+def load_feature_list(path: str = './results/features.json') -> list[str]:
     with open(path) as f:
         return json.load(f)
