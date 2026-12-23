@@ -1,0 +1,35 @@
+# Your website and the dashboard. After a change: sudo threatmapx reload-web
+{
+	# The redirect is written out below, so that it is logged as well.
+	auto_https disable_redirects
+}
+
+(log) {
+	log {
+		output file /var/log/caddy/access.log {
+			mode 0644
+			roll_size 20MiB
+			roll_keep 5
+		}
+	}
+}
+
+DOMAIN {
+	import log
+	# Files in /srv/site. For an app on this server, replace the next two lines with: reverse_proxy 127.0.0.1:3000
+	root * /srv/site
+	file_server
+}
+
+DOMAIN:8443 {
+	import log
+	reverse_proxy 127.0.0.1:8000
+}
+
+:80 {
+	import log
+	@site host DOMAIN
+	redir @site https://DOMAIN{uri} 308
+	# Many scanners only use the address of the server. They find nothing here, but they are seen.
+	respond 404
+}

@@ -2,7 +2,7 @@
 
 **See who is attacking your website, understand it in plain words, and block them.**
 
-ThreatMapX reads the logs your server already writes (nginx, Apache and SSH), finds the attacks in them, and shows them live on a globe. Each attack comes with an explanation, the exact log lines, and a button that blocks the attacker in the server's firewall.
+ThreatMapX reads the logs your server already writes (nginx, Apache, Caddy and SSH), finds the attacks in them, and shows them live on a globe. Each attack comes with an explanation, the exact log lines, and a button that blocks the attacker in the server's firewall.
 
 ![The dashboard with sample data](Screenshot.png)
 
@@ -15,9 +15,22 @@ ThreatMapX reads the logs your server already writes (nginx, Apache and SSH), fi
 - **Shows them on a globe you can use:** each line runs from the attacker's country to your server. Click a line for the details, click a country to see and block its attackers, filter by kind, or replay the last 24 hours. Places are approximate, because an address only shows its country.
 - **Explains them:** what the attack is, whether it seems to have worked, and what to do. It says so when a log can't answer that.
 - **Blocks them:** by hand or automatically, for an hour or forever, with nftables. The dashboard shows a block as active only after the server confirms it.
-- **Protects you from yourself:** it refuses to block private addresses, Cloudflare, and your own never-block list.
+- **Protects you from yourself:** it refuses to block private addresses, Cloudflare, and your own never-block list. SSH can keep a second port that no block applies to.
+- **Keeps honest totals:** days running, attacks, blocks confirmed by the firewall, and false alarms. Only real traffic counts, never sample or test data.
 
 ## Start it
+
+### On a new server
+
+One command on a fresh Ubuntu server sets up everything: your website with HTTPS, the dashboard, blocking, and SSH with keys only.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/lakshya-pm/ThreatMapX/main/deploy/install.sh | sudo bash -s -- --domain example.com
+```
+
+[Step by step, with free and cheap servers](docs/run-on-a-server.md)
+
+### On your own computer, or next to a website you already run
 
 You need Docker.
 
@@ -86,6 +99,7 @@ It can't see attacks in POST bodies, network floods such as SYN floods, or guess
 | `backend/ml` | Training and testing the request model |
 | `agent` | The program that runs on your server (Python standard library only) |
 | `app`, `components`, `lib` | Dashboard (Next.js, TypeScript, react-globe.gl) |
+| `deploy` | One-command install for a server |
 | `lab` | Vulnerable shop, attack tools and end-to-end checks |
 | `research/cic-ddos2019` | Earlier DDoS flow classifier, a separate experiment that the monitor doesn't use |
 

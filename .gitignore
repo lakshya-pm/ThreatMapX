@@ -48,3 +48,5 @@ backend/var/
 backend/geoip/
 research/cic-ddos2019/data/
 research/cic-ddos2019/results/*.joblib
+
+/.env

@@ -1,0 +1,14 @@
+# Your website, without HTTPS. Run the installer again with --domain to add it.
+# After a change: sudo threatmapx reload-web
+:80 {
+	log {
+		output file /var/log/caddy/access.log {
+			mode 0644
+			roll_size 20MiB
+			roll_keep 5
+		}
+	}
+	# Files in /srv/site. For an app on this server, replace the next two lines with: reverse_proxy 127.0.0.1:3000
+	root * /srv/site
+	file_server
+}
