@@ -1,283 +1,152 @@
-<div align="center">
+# ThreatMapX
 
-# 🛡️ ThreatMapX
+**See who is attacking your server, understand it in plain words, and block them.**
 
-### Real-Time DDoS Detection & SOC Visualization Platform
+ThreatMapX reads the logs your server already writes, finds the attacks in them, and shows them on a live globe. Every attack comes with an explanation, the exact log lines behind it, and a button that blocks the attacker in the server's firewall.
 
-[![ML Model](https://img.shields.io/badge/ML-XGBoost_97.6%25_Accuracy-blueviolet?style=for-the-badge)](.)
-[![Dataset](https://img.shields.io/badge/Dataset-CIC--DDoS2019-orange?style=for-the-badge)](https://www.unb.ca/cic/datasets/ddos-2019.html)
-[![SHAP](https://img.shields.io/badge/Explainability-SHAP-00d4ff?style=for-the-badge)](.)
-[![MITRE](https://img.shields.io/badge/MITRE_ATT%26CK-T1498_T1499-red?style=for-the-badge)](https://attack.mitre.org/)
-[![Research](https://img.shields.io/badge/Research_Gaps-G1_G2_G3_G4_G5_G6-22c55e?style=for-the-badge)](.)
+[![ThreatMapX: attack lines on a globe, one attacker's details, one country, and a replay](https://raw.githubusercontent.com/lakshya-pm/ThreatMapX/real-detection/docs/media/demo.webp)](https://github.com/lakshya-pm/ThreatMapX/blob/real-detection/docs/media/demo.mp4)
 
-**A production-grade SOC dashboard that classifies network traffic in real-time using ML, visualizes attack flows on an interactive 3D globe, and provides SHAP-based explainability addressing 6 critical research gaps identified across 10 published DDoS detection papers.**
+*[Watch the full video](https://github.com/lakshya-pm/ThreatMapX/blob/real-detection/docs/media/demo.mp4) (28 seconds). It shows recorded sample data: attacks found in two public log files and in the test lab.*
 
-<br/>
+> [!NOTE]
+> This page describes the new version, which is ready in [pull request 1](https://github.com/lakshya-pm/ThreatMapX/pull/1) but not merged yet. The code on `main` is still the earlier version, a dashboard that shows randomly generated traffic. To see the new code, open the [`real-detection` branch](https://github.com/lakshya-pm/ThreatMapX/tree/real-detection).
 
-![ThreatMapX Dashboard](Screenshot.png)
+**[What it does](#what-it-does) · [Start it](#start-it) · [How well it works](#how-well-it-works) · [How it is built](#how-it-is-built)**
 
-</div>
+## What it does
 
----
+| | |
+|---|---|
+| **Finds attacks in web requests** | SQL injection, cross-site scripting, reading private files, running commands, known exploits, and searches for secret files such as `.env`. Disguised payloads are decoded first. |
+| **Finds attacks in behaviour** | Floods, page guessing, and password guessing on SSH and login pages. It raises an alarm when an SSH login works after many failures. |
+| **Shows them on a globe you can use** | Each line runs from the attacker's country to your server. Click a line or a country, filter by kind, or replay the last 24 hours. Places are approximate, because an address only shows its country. |
+| **Explains them** | What the attack is, whether it seems to have worked, and what to do. It says so when a log can't answer that. |
+| **Blocks them** | By hand or automatically, for an hour or forever. The dashboard shows a block as active only after the server's firewall confirms it. |
+| **Protects you from yourself** | It refuses to block private addresses, Cloudflare, and your own never-block list. SSH can keep a second port that no block applies to. |
+| **Keeps honest totals** | Days running, attacks, blocks and false alarms. Only real traffic counts, never sample or test data. |
 
-## 🎯 Problem Statement
+It reads nginx, Apache and Caddy access logs, and OpenSSH logs.
 
-Existing DDoS detection research overwhelmingly focuses on **ML accuracy** but neglects the operational context of a real Security Operations Center (SOC). After surveying **10 peer-reviewed papers (2021–2025)**, we identified **6 critical gaps**:
+![An attack opened in the dashboard: what happened, whether it worked, what to do, and the log lines](https://raw.githubusercontent.com/lakshya-pm/ThreatMapX/real-detection/Screenshot.png)
 
-| Gap | Problem in Literature | ThreatMapX Solution |
-|:---:|---|---|
-| **G1** | No real-time streaming pipeline: batch inference only | WebSocket + FastAPI live stream at ~1.25 events/sec |
-| **G2** | No interactive visualization | 3D WebGL globe with animated attack arcs |
-| **G3** | No geographic/spatial context | IP→geolocation mapping + country heatmap overlay |
-| **G4** | No SOC integration | MITRE ATT&CK mapping + auto-generated `iptables` rules |
-| **G5** | No continuous ingestion | DataStreamer replay engine with synthetic fallback |
-| **G6** | No model interpretability | SHAP TreeExplainer, per-prediction feature importance |
+## Start it
 
----
+### On a new server
 
-## 🏗️ Architecture
+One command on a fresh Ubuntu server sets up everything: your website with HTTPS, the dashboard, blocking, and SSH with keys only.
 
-```
-┌──────────────────────────────────────────────────────────────────────┐
-│                     FRONTEND (Next.js 14 + TypeScript)               │
-│                                                                      │
-│  ┌──────────┐ ┌─────────────┐ ┌──────────┐ ┌──────────────────────┐ │
-│  │ 3D Globe │ │ Attack Table│ │ KPI Cards│ │ IP Intel Slide-Out   │ │
-│  │ (WebGL)  │ │ (sortable)  │ │ (live)   │ │ (SHAP + iptables)    │ │
-│  └────┬─────┘ └──────┬──────┘ └────┬─────┘ └──────────┬───────────┘ │
-│       └──────────────┴─────────────┴───────────────────┘             │
-│                         WebSocket (ws://localhost:8000)               │
-└───────────────────────────────────┬──────────────────────────────────┘
-                                    │
-┌───────────────────────────────────┴──────────────────────────────────┐
-│                      BACKEND (FastAPI + Python)                      │
-│                                                                      │
-│  ┌──────────────┐   ┌────────────────┐   ┌────────────────────────┐ │
-│  │ DataStreamer  │──▶│ ThreatClassi-  │──▶│ ConnectionManager      │ │
-│  │ (event gen)  │   │ fier (ML)      │   │ (WS broadcast)         │ │
-│  └──────┬───────┘   └──────┬─────────┘   └────────────────────────┘ │
-│         │                  │                                         │
-│  ┌──────┴───────┐   ┌──────┴─────────┐   ┌────────────────────────┐ │
-│  │ data/loader  │   │ model.joblib   │   │ REST API               │ │
-│  │ CIC-DDoS2019 │   │ + SHAP values  │   │ /api/metrics, /stats   │ │
-│  └──────────────┘   └────────────────┘   └────────────────────────┘ │
-└──────────────────────────────────────────────────────────────────────┘
+This command works once pull request 1 is merged.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/lakshya-pm/ThreatMapX/main/deploy/install.sh | sudo bash -s -- --domain example.com
 ```
 
----
+[Step by step, with free and cheap servers](https://github.com/lakshya-pm/ThreatMapX/blob/real-detection/docs/run-on-a-server.md)
 
-## 🤖 ML Pipeline
+### On your own computer, or next to a website you already run
 
-### Dataset
-- **Primary:** [CIC-DDoS2019](https://www.unb.ca/cic/datasets/ddos-2019.html) — 12M+ labeled network flows with 60+ CICFlowMeter features
-- **Fallback:** Synthetic generator matching CICFlowMeter's feature schema (SYN 40%, UDP 30%, HTTP 20%, BENIGN 10%)
+You need Docker.
 
-### Training Pipeline
-| Stage | Detail |
-|---|---|
-| **Preprocessing** | Drop >50% NaN → VarianceThreshold → Correlation filter (>0.99) → StandardScaler |
-| **Class Imbalance** | SMOTE on training set only (O'Brien et al. 2023) — targeted 25% of majority |
-| **Model A** | Random Forest (300 trees, balanced class_weight, all CPU cores) |
-| **Model B** | XGBoost (200 estimators, max_depth=8, GPU via CUDA) |
-| **Winner Selection** | Weighted F1 on 20% holdout split |
-| **Calibration** | Isotonic probability calibration (CalibratedClassifierCV, cv=5) |
-| **Explainability** | SHAP TreeExplainer — top 20 features by mean |SHAP value| |
+```bash
+git clone -b real-detection https://github.com/lakshya-pm/ThreatMapX.git
+cd ThreatMapX
+docker compose up -d --build
+docker compose logs threatmapx | grep password
+```
 
-### Model Performance (Real CIC-DDoS2019)
+Open http://localhost:8000 and log in with that password. Then either:
 
-| Metric | Value |
-|---|---|
-| **Winner** | XGBoost |
-| **Accuracy** | **97.6%** |
-| **Weighted F1** | 0.976 |
-| **SYN F1** | 0.994 |
-| **UDP F1** | 0.971 |
-| **HTTP F1** | 0.957 |
-| **BENIGN F1** | 0.998 |
-| **Avg Confidence** | 0.975 (calibrated) |
-| **Hardware** | NVIDIA RTX 4060 (GPU) |
-| **Features Selected** | 41 (from 60+) |
+- **Check a log file you have.** Choose *Check a log file* and pick a web or SSH log.
+- **Watch a server live.** Choose *Servers*, *Connect a server*, and run the command it gives you on that server. It installs a small Python program with no dependencies as a background service.
 
-### Label Mapping
+To watch another machine, ThreatMapX needs a public HTTPS address. Put a reverse proxy such as Caddy in front, and set `THREATMAPX_SECURE_COOKIES=true` and `THREATMAPX_TRUSTED_PROXIES=1`.
 
-| Raw CIC-DDoS2019 Label | Mapped Class | MITRE ATT&CK |
+<details>
+<summary>All settings</summary>
+
+| Variable | Meaning | Default |
 |---|---|---|
-| `Syn` | **SYN** | T1498.001 — Direct Network Flood |
-| `UDP`, `UDPLag`, `DrDoS_DNS`, `DrDoS_NTP`, `DrDoS_SNMP`, `DrDoS_SSDP`, `DrDoS_LDAP`, `DrDoS_MSSQL`, `DrDoS_NetBIOS`, `DrDoS_Portmap` | **UDP** | T1498.002 — Reflection Amplification |
-| `WebDDoS`, `TFTP`, `LDAP`, `MSSQL`, `NetBIOS`, `Portmap` | **HTTP** | T1499.003 — Application Exhaustion Flood |
-| `BENIGN` | **BENIGN** | — |
+| `THREATMAPX_PASSWORD` | Dashboard password | random, printed at the first start |
+| `THREATMAPX_SECURE_COOKIES` | Set to `true` behind HTTPS | `false` |
+| `THREATMAPX_TRUSTED_PROXIES` | Number of reverse proxies in front | `0` |
+| `THREATMAPX_ALERT_WEBHOOK` | Slack or Discord webhook for serious attacks | off |
+| `THREATMAPX_RETENTION_DAYS` | Days to keep incidents | `90` |
 
-> **Note:** DrDoS (Distributed Reflection DoS) attacks are UDP-based amplification attacks. Mapping them to HTTP is a common labelling error found in several repositories — we corrected this.
+To remove the agent from a server: `sudo python3 threatmapx_agent.py uninstall`. This also lifts every block.
 
----
+</details>
 
-## ✨ Features
+## How well it works
 
-### 🌍 Interactive 3D Globe
-- Night-sky earth texture with animated attack arcs (source → target)
-- Color-coded by type: 🔴 SYN · 🟠 UDP · 🟡 HTTP
-- Country heatmap (top 5 sources/targets highlighted)
-- Propagating ring effects at impact points
-- Auto-rotation with smart camera snap to high-severity attacks (>80)
+Measured, with the method and the weak spots in [docs/detection.md](https://github.com/lakshya-pm/ThreatMapX/blob/real-detection/docs/detection.md).
 
-### 📊 Real-Time Dashboard
-- **KPI Cards** — Attacks/min, avg severity gauge, active IPs, ML accuracy (animated numbers)
-- **Attack Table** — Live-updating, sortable by time/severity/confidence, MITRE badges
-- **Type Distribution** — SYN/UDP/HTTP breakdown with animated progress bars
-- **Connection Status** — WebSocket health with auto-reconnect (exponential backoff)
-
-### 🔍 IP Intelligence Panel
-- Slide-out detail view on attack click
-- Full attack profile: source/target IPs, severity bar, confidence score
-- **SHAP Explainability** — Top 3 features driving each classification
-- **MITRE ATT&CK** mapping with tactic, technique ID, and description
-- Auto-generated `iptables -A INPUT -s {IP} -j DROP` rule with copy button
-
-### 🛡️ Threat Intelligence
-- Live RSS feed from cybersecurity news sources (CISA, Krebs, BleepingComputer, The Hacker News)
-- MITRE ATT&CK session coverage panel
-- SHAP Feature Importance chart (global model-level)
-
-### ⌨️ Keyboard Shortcuts
-| Key | Action |
+| Test | Result |
 |---|---|
-| `S` | Filter SYN attacks |
-| `U` | Filter UDP attacks |
-| `H` | Filter HTTP attacks |
-| `A` | Show all |
-| `Space` | Pause / resume stream |
-| `F` | Fullscreen globe |
-| `T` | Toggle theme |
-| `?` | Show shortcuts |
-| `Esc` | Close panels |
+| [Attack lab](https://github.com/lakshya-pm/ThreatMapX/blob/real-detection/lab/README.md): nikto, sqlmap, gobuster, hydra, a flood and hand-written payloads against a vulnerable shop | All 8 attacks recognised |
+| Same lab, 1,694 requests from 12 scripted visitors | 0 false alarms |
+| Time from an attack to the firewall block | about 6 s, up to about 10 s |
+| 37,656 attack requests from a dataset the model never saw (FWAF) | 81.5% found |
+| 11,728 attack values from a dataset the model never saw (HttpParams) | 99.9% found |
+| 61,462 lines of real web logs | 2 wrong incidents, 34 correct ones |
 
----
+It can't see attacks in POST bodies, network floods such as SYN floods, or guessing spread thinly over many addresses. [Why, and what to use instead.](https://github.com/lakshya-pm/ThreatMapX/blob/real-detection/docs/detection.md#what-it-cant-see)
 
-## 🚀 Quick Start
+## How it is built
 
-### Option A — Docker (recommended)
-
-```bash
-docker-compose up --build
-# Frontend: http://localhost:3000
-# Backend:  http://localhost:8000
+```mermaid
+flowchart LR
+  subgraph server["Your server"]
+    logs["nginx, Apache, Caddy, sshd"] -->|logs| agent["Agent"]
+    agent --> nft["Firewall (nftables)"]
+  end
+  subgraph app["ThreatMapX, one container"]
+    parse["Parse and decode"] --> detect["Rules, model, behaviour"]
+    detect --> store[("Incidents (SQLite)")]
+    store -->|WebSocket| dash["Dashboard with globe"]
+  end
+  agent -->|"new lines over HTTPS"| parse
+  store -->|"block list"| agent
 ```
 
-### Option B — Local Development
+| Folder | Contents |
+|---|---|
+| `backend/threatmapx` | Detection, API and storage (Python, FastAPI, SQLite) |
+| `backend/ml` | Training and testing the request model |
+| `agent` | The program that runs on your server (Python standard library only) |
+| `app`, `components`, `lib` | Dashboard (Next.js, TypeScript, react-globe.gl) |
+| `deploy` | One-command install for a server |
+| `lab` | Vulnerable shop, attack tools and end-to-end checks |
+| `research/cic-ddos2019` | Earlier DDoS flow classifier, a separate experiment that the monitor doesn't use |
 
-**Backend:**
+Some decisions worth knowing:
+
+- **Rules first, model second.** Rules are precise and easy to check. The model only looks at what they missed, and its hits are hints that never block anyone automatically.
+- **No language model writes the explanations.** Attackers write the log lines, so they could give it instructions.
+- **The agent asks, ThreatMapX never connects in.** The agent collects the block list itself, so no port has to be opened on your server.
+- **Attackers' addresses are not sent to a lookup service.** Countries come from a local database file.
+
+## Work on it
+
 ```bash
+# Dashboard, needs Node 20.9 or newer
+npm ci && npm run build          # the backend serves the result from out/
+
+# Backend, needs Python 3.11 or newer
 cd backend
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
+pytest && ruff check .
+python -m threatmapx.fetch_geoip geoip/country.mmdb
+uvicorn threatmapx.app:app --port 8000
 
-# Train model (first time only — auto-trains on startup if model.joblib missing)
-python ml/train.py            # auto-detects GPU
-python ml/train.py --gpu      # force GPU (CUDA)
-python ml/train.py --cpu      # force CPU
+# Check one log file without the dashboard
+python -m threatmapx.scan /var/log/nginx/access.log
 
-# Start API server
-uvicorn api.main:app --reload --port 8000
+# Train and measure the model again
+pip install -r requirements-ml.txt && python -m ml.train
 ```
 
-**Frontend:**
-```bash
-# From project root
-npm install
-npm run dev          # http://localhost:3000
-```
+`/wallpaper` shows only the globe, for a spare screen. On Windows, `wallpaper-startup.bat` serves it at http://localhost:4200/wallpaper/ after `npm run build`.
 
-### Using Real CIC-DDoS2019 Data
-1. Download CSVs from [UNB CIC-DDoS2019](https://www.unb.ca/cic/datasets/ddos-2019.html)
-2. Place CSV/Parquet files in `backend/data/cicddos2019/`
-3. Delete `backend/ml/models/model.joblib` to trigger retraining
-4. Restart the backend — auto-detects real data vs synthetic
+## Credits
 
----
-
-## 🛠️ Tech Stack
-
-| Layer | Technology |
-|---|---|
-| **Frontend** | Next.js 14, React 18, TypeScript |
-| **3D Visualization** | react-globe.gl, Three.js (WebGL) |
-| **Styling** | Tailwind CSS 3.4, Inter + JetBrains Mono fonts |
-| **Charts** | Recharts |
-| **Icons** | Lucide React |
-| **Backend** | FastAPI (Python 3.11+) |
-| **Real-Time** | Native WebSocket (FastAPI) |
-| **ML** | scikit-learn (Random Forest), XGBoost |
-| **Preprocessing** | SMOTE (imbalanced-learn), StandardScaler, VarianceThreshold |
-| **Explainability** | SHAP (TreeExplainer) |
-| **Calibration** | CalibratedClassifierCV (isotonic) |
-| **Dataset** | CIC-DDoS2019 (UNB) |
-| **Containerization** | Docker Compose |
-| **GPU** | CUDA via XGBoost / RAPIDS cuML |
-
----
-
-## 📁 Project Structure
-
-```
-ThreatMapX/
-├── app/                          # Next.js App Router
-│   ├── page.tsx                  # Main dashboard (3-panel layout)
-│   ├── wallpaper/page.tsx        # Standalone globe (live wallpaper mode)
-│   ├── api/news/route.ts         # RSS proxy for threat intel
-│   ├── layout.tsx                # Root layout + fonts
-│   └── globals.css               # Design system (CSS custom properties)
-├── components/
-│   ├── GlobeComponentImpl.tsx    # 3D WebGL globe (arcs, rings, heatmap)
-│   ├── GlobeView.tsx             # Dynamic import wrapper (SSR-safe)
-│   ├── AttackTable.tsx           # Live attack feed table
-│   ├── IPIntelPanel.tsx          # Slide-out intelligence panel
-│   ├── KPICards.tsx              # Animated KPI metrics
-│   ├── MLPanel.tsx               # ML Detection Engine panel
-│   ├── MITREPanel.tsx            # ATT&CK technique coverage
-│   ├── FeatureImportancePanel.tsx # SHAP feature bar chart
-│   ├── ThreatIntelFeed.tsx       # Live RSS threat intel
-│   ├── CountryPanel.tsx          # Country-specific attack stats
-│   ├── TopBar.tsx                # Header + threat level bar
-│   ├── FiltersBar.tsx            # Protocol filter buttons
-│   ├── ConnectionStatus.tsx      # WebSocket health indicator
-│   └── KeyboardShortcuts.tsx     # Shortcuts modal
-├── hooks/
-│   ├── useAttackStream.ts        # WebSocket client + reconnection
-│   ├── useModelMetrics.ts        # REST: /api/metrics polling
-│   └── useThreatIntel.ts         # RSS feed hook
-├── types/
-│   └── attack.ts                 # TypeScript interfaces (AttackEvent, StreamStats)
-├── backend/
-│   ├── api/
-│   │   ├── main.py               # FastAPI app + lifespan
-│   │   ├── websocket.py          # ConnectionManager (broadcast, heartbeat)
-│   │   └── routes/               # REST endpoints (health, stats, attacks, metrics)
-│   ├── ml/
-│   │   ├── train.py              # GPU-aware training pipeline (RF + XGBoost)
-│   │   ├── inference.py          # ThreatClassifier (real-time prediction)
-│   │   ├── preprocess.py         # Feature engineering + SMOTE
-│   │   └── models/               # Saved artifacts (model, scaler, SHAP, metrics)
-│   └── data/
-│       ├── loader.py             # CIC-DDoS2019 loader + synthetic generator
-│       ├── streamer.py           # Event replay engine (async broadcast)
-│       └── geo_mapper.py         # IP → geolocation
-└── docker-compose.yml            # Full-stack containerization
-```
-
----
-
-## 📚 References
-
-- Shieh (2021), Apostu (2025), Abu Bakar (2023), Arafat (2025), Patil (2023)
-- Sharma (2024), O'Brien (2023), Al-Turjman (2023), Patel (2024), Chen (2023)
-- Alashhab et al. (2024) — target accuracy benchmark (≥98.7%)
-- Dong & Sarem (2020) — severity scoring formula
-- MITRE ATT&CK: [T1498.001](https://attack.mitre.org/techniques/T1498/001/), [T1498.002](https://attack.mitre.org/techniques/T1498/002/), [T1499.003](https://attack.mitre.org/techniques/T1499/003/)
-- [CIC-DDoS2019 Dataset](https://www.unb.ca/cic/datasets/ddos-2019.html) — Canadian Institute for Cybersecurity
-
----
-
-<div align="center">
-
-**Built with** Next.js · FastAPI · XGBoost · SHAP · WebGL · WebSocket
-
-</div>
+Address to country data: [ip-location-db](https://github.com/sapics/ip-location-db) (CC0). Country shapes: [Natural Earth](https://www.naturalearthdata.com/) (public domain), in the edition with India's official borders, built by `scripts/make-countries.sh`. Log data and attack datasets: listed in [docs/detection.md](https://github.com/lakshya-pm/ThreatMapX/blob/real-detection/docs/detection.md#data). Earth and sky pictures: [three-globe](https://github.com/vasturiano/three-globe) example images.
