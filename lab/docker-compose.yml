@@ -1,0 +1,36 @@
+# A closed network with a vulnerable shop, attack tools and ThreatMapX watching. See lab/README.md.
+name: threatmapx-lab
+services:
+  monitor:
+    build: ..
+    environment:
+      THREATMAPX_PASSWORD: lab
+    ports: ["127.0.0.1:8000:8000"]
+    networks:
+      target: { ipv4_address: 11.22.33.5 }
+      host: {}
+  victim:
+    build: { context: .., dockerfile: lab/victim.Dockerfile }
+    environment:
+      AGENT_OPTIONS: ${AGENT_OPTIONS:---block}
+    cap_add: [NET_ADMIN]   # for nftables, inside this container only
+    volumes: [shared:/shared]
+    networks:
+      target: { ipv4_address: 11.22.33.10 }
+  attacker:
+    build: { context: .., dockerfile: lab/attacker.Dockerfile }
+    cap_add: [NET_ADMIN]   # to use one address for each tool
+    volumes: [shared:/shared]
+    networks:
+      target: { ipv4_address: 11.22.33.100 }
+
+networks:
+  host: {}
+  target:
+    internal: true         # no route to the internet, in either direction
+    ipam:
+      # A public range, because ThreatMapX rightly refuses to block private addresses.
+      config: [{ subnet: 11.22.33.0/24 }]
+
+volumes:
+  shared:

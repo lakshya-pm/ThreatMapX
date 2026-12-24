@@ -1,0 +1,14 @@
+# Added to docker-compose.yml by deploy/install.sh. The web server in front of the site and the dashboard.
+services:
+  web:
+    image: caddy:2
+    network_mode: host # so the log shows each visitor's own address
+    volumes:
+      - /etc/threatmapx/web:/etc/caddy:ro
+      - /srv/site:/srv/site:ro
+      - /var/log/caddy:/var/log/caddy
+      - caddy_data:/data
+    restart: unless-stopped
+
+volumes:
+  caddy_data:

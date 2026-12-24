@@ -1,0 +1,10 @@
+{
+  "attacker reaches the shop before the attack": true,
+  "attacker reaches SSH before the attack": true,
+  "seconds from the attack to the firewall block": 6.3,
+  "blocked attacker cannot reach SSH either": true,
+  "visitor still reaches the shop": true,
+  "the server confirms the block": true,
+  "seconds from unblocking to being let in": 7.4,
+  "an address on the never-block list stays reachable": true
+}

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Commands for a server set up by deploy/install.sh.
+set -euo pipefail
+cd /opt/threatmapx
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+
+admin() { docker compose exec -T threatmapx python -m threatmapx.admin "$@"; }
+
+main() {
+  case ${1:-help} in
+    status) docker compose ps; systemctl --no-pager --lines 5 status threatmapx-agent || true; nft list table inet threatmapx 2>/dev/null || true ;;
+    totals | password) admin "$1" ;;
+    protect | auto-block) admin "$@" ;;
+    unblock-all)
+      nft delete table inet threatmapx 2>/dev/null || true # works even if the rest is broken
+      admin unblock-all ;;
+    reload-web) docker compose exec -T web caddy reload --config /etc/caddy/Caddyfile ;;
+    logs) docker compose logs --tail 50; journalctl -u threatmapx-agent -n 50 --no-pager ;;
+    update)
+      git fetch -q --depth 1 "${THREATMAPX_REPO:-https://github.com/lakshya-pm/ThreatMapX.git}" "${THREATMAPX_REF:-main}"
+      git checkout -q --detach FETCH_HEAD
+      exec bash deploy/install.sh ;;
+    uninstall)
+      python3 agent/threatmapx_agent.py uninstall
+      docker compose down
+      rm -f /usr/local/bin/threatmapx
+      echo "Removed. Your data is still in Docker (docker volume ls), your website in /srv/site and the code in /opt/threatmapx." ;;
+    *) cat <<'EOF'
+sudo threatmapx …
+  status               what is running, and what the firewall blocks
+  totals               lifetime totals from real traffic
+  password             make a new dashboard password
+  protect ADDRESS      never block this address or range
+  auto-block on|off    block attackers without asking
+  unblock-all          lift every block and stop automatic blocking
+  reload-web           use your changes to /etc/threatmapx/web/Caddyfile
+  logs                 recent messages, when something is wrong
+  update               install the newest version
+  uninstall            remove ThreatMapX, keep the data
+EOF
+      ;;
+  esac
+}
+main "$@"; exit

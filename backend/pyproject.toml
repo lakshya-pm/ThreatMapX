@@ -1,0 +1,12 @@
+[tool.ruff]
+line-length = 150
+target-version = "py311"
+exclude = ["ml/.cache"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501", "B905"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "../agent"]

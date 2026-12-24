@@ -4,12 +4,9 @@
 
 ThreatMapX reads the logs your server already writes, finds the attacks in them, and shows them on a live globe. Every attack comes with an explanation, the exact log lines behind it, and a button that blocks the attacker in the server's firewall.
 
-[![ThreatMapX: attack lines on a globe, one attacker's details, one country, and a replay](https://raw.githubusercontent.com/lakshya-pm/ThreatMapX/real-detection/docs/media/demo.webp)](https://github.com/lakshya-pm/ThreatMapX/blob/real-detection/docs/media/demo.mp4)
+[![ThreatMapX: attack lines on a globe, one attacker's details, one country, and a replay](docs/media/demo.webp)](docs/media/demo.mp4)
 
-*[Watch the full video](https://github.com/lakshya-pm/ThreatMapX/blob/real-detection/docs/media/demo.mp4) (28 seconds). It shows recorded sample data: attacks found in two public log files and in the test lab.*
-
-> [!NOTE]
-> This page describes the new version, which is ready in [pull request 1](https://github.com/lakshya-pm/ThreatMapX/pull/1) but not merged yet. The code on `main` is still the earlier version, a dashboard that shows randomly generated traffic. To see the new code, open the [`real-detection` branch](https://github.com/lakshya-pm/ThreatMapX/tree/real-detection).
+*[Watch the full video](docs/media/demo.mp4) (28 seconds). It shows recorded sample data: attacks found in two public log files and in the test lab.*
 
 **[What it does](#what-it-does) · [Start it](#start-it) · [How well it works](#how-well-it-works) · [How it is built](#how-it-is-built)**
 
@@ -27,7 +24,7 @@ ThreatMapX reads the logs your server already writes, finds the attacks in them,
 
 It reads nginx, Apache and Caddy access logs, and OpenSSH logs.
 
-![An attack opened in the dashboard: what happened, whether it worked, what to do, and the log lines](https://raw.githubusercontent.com/lakshya-pm/ThreatMapX/real-detection/Screenshot.png)
+![An attack opened in the dashboard: what happened, whether it worked, what to do, and the log lines](Screenshot.png)
 
 ## Start it
 
@@ -35,20 +32,18 @@ It reads nginx, Apache and Caddy access logs, and OpenSSH logs.
 
 One command on a fresh Ubuntu server sets up everything: your website with HTTPS, the dashboard, blocking, and SSH with keys only.
 
-This command works once pull request 1 is merged.
-
 ```bash
 curl -fsSL https://raw.githubusercontent.com/lakshya-pm/ThreatMapX/main/deploy/install.sh | sudo bash -s -- --domain example.com
 ```
 
-[Step by step, with free and cheap servers](https://github.com/lakshya-pm/ThreatMapX/blob/real-detection/docs/run-on-a-server.md)
+[Step by step, with free and cheap servers](docs/run-on-a-server.md)
 
 ### On your own computer, or next to a website you already run
 
 You need Docker.
 
 ```bash
-git clone -b real-detection https://github.com/lakshya-pm/ThreatMapX.git
+git clone https://github.com/lakshya-pm/ThreatMapX.git
 cd ThreatMapX
 docker compose up -d --build
 docker compose logs threatmapx | grep password
@@ -78,18 +73,18 @@ To remove the agent from a server: `sudo python3 threatmapx_agent.py uninstall`.
 
 ## How well it works
 
-Measured, with the method and the weak spots in [docs/detection.md](https://github.com/lakshya-pm/ThreatMapX/blob/real-detection/docs/detection.md).
+Measured, with the method and the weak spots in [docs/detection.md](docs/detection.md).
 
 | Test | Result |
 |---|---|
-| [Attack lab](https://github.com/lakshya-pm/ThreatMapX/blob/real-detection/lab/README.md): nikto, sqlmap, gobuster, hydra, a flood and hand-written payloads against a vulnerable shop | All 8 attacks recognised |
+| [Attack lab](lab/README.md): nikto, sqlmap, gobuster, hydra, a flood and hand-written payloads against a vulnerable shop | All 8 attacks recognised |
 | Same lab, 1,694 requests from 12 scripted visitors | 0 false alarms |
 | Time from an attack to the firewall block | about 6 s, up to about 10 s |
 | 37,656 attack requests from a dataset the model never saw (FWAF) | 81.5% found |
 | 11,728 attack values from a dataset the model never saw (HttpParams) | 99.9% found |
 | 61,462 lines of real web logs | 2 wrong incidents, 34 correct ones |
 
-It can't see attacks in POST bodies, network floods such as SYN floods, or guessing spread thinly over many addresses. [Why, and what to use instead.](https://github.com/lakshya-pm/ThreatMapX/blob/real-detection/docs/detection.md#what-it-cant-see)
+It can't see attacks in POST bodies, network floods such as SYN floods, or guessing spread thinly over many addresses. [Why, and what to use instead.](docs/detection.md#what-it-cant-see)
 
 ## How it is built
 
@@ -149,4 +144,4 @@ pip install -r requirements-ml.txt && python -m ml.train
 
 ## Credits
 
-Address to country data: [ip-location-db](https://github.com/sapics/ip-location-db) (CC0). Country shapes: [Natural Earth](https://www.naturalearthdata.com/) (public domain), in the edition with India's official borders, built by `scripts/make-countries.sh`. Log data and attack datasets: listed in [docs/detection.md](https://github.com/lakshya-pm/ThreatMapX/blob/real-detection/docs/detection.md#data). Earth and sky pictures: [three-globe](https://github.com/vasturiano/three-globe) example images.
+Address to country data: [ip-location-db](https://github.com/sapics/ip-location-db) (CC0). Country shapes: [Natural Earth](https://www.naturalearthdata.com/) (public domain), in the edition with India's official borders, built by `scripts/make-countries.sh`. Log data and attack datasets: listed in [docs/detection.md](docs/detection.md#data). Earth and sky pictures: [three-globe](https://github.com/vasturiano/three-globe) example images.

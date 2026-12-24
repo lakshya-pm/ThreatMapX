@@ -1,0 +1,96 @@
+{
+  "date": "2026-12-23",
+  "tools": {
+    "nikto": {
+      "lines": 6258,
+      "lines_in_incident": 6258,
+      "categories": [
+        "command_injection",
+        "content_scan",
+        "http_flood",
+        "known_exploit",
+        "path_traversal",
+        "recon",
+        "scanner",
+        "sensitive_file",
+        "sqli",
+        "suspicious_request",
+        "xss"
+      ],
+      "recognised": true
+    },
+    "sqlmap": {
+      "lines": 59,
+      "lines_in_incident": 51,
+      "categories": [
+        "path_traversal",
+        "sqli",
+        "suspicious_request",
+        "xss"
+      ],
+      "recognised": true
+    },
+    "gobuster": {
+      "lines": 162,
+      "lines_in_incident": 140,
+      "categories": [
+        "content_scan",
+        "sensitive_file"
+      ],
+      "recognised": true
+    },
+    "hydra-ssh": {
+      "lines": 33,
+      "lines_in_incident": 25,
+      "categories": [
+        "ssh_bruteforce"
+      ],
+      "recognised": true
+    },
+    "ssh-breakin": {
+      "lines": 6,
+      "lines_in_incident": 3,
+      "categories": [
+        "ssh_bruteforce",
+        "ssh_login_after_guessing"
+      ],
+      "recognised": true
+    },
+    "hydra-web": {
+      "lines": 48,
+      "lines_in_incident": 48,
+      "categories": [
+        "scanner",
+        "web_bruteforce"
+      ],
+      "recognised": true
+    },
+    "flood": {
+      "lines": 3000,
+      "lines_in_incident": 2701,
+      "categories": [
+        "http_flood"
+      ],
+      "recognised": true
+    },
+    "by-hand": {
+      "lines": 23,
+      "lines_in_incident": 23,
+      "categories": [
+        "command_injection",
+        "known_exploit",
+        "path_traversal",
+        "sensitive_file",
+        "sqli",
+        "xss"
+      ],
+      "recognised": true
+    }
+  },
+  "visitors": {
+    "addresses": 12,
+    "lines": 1694,
+    "lines_in_incident": 0,
+    "incidents": 0
+  }
+}
