@@ -1,22 +1,30 @@
 # ThreatMapX
 
-**See who is attacking your website, understand it in plain words, and block them.**
+**See who is attacking your server, understand it in plain words, and block them.**
 
-ThreatMapX reads the logs your server already writes (nginx, Apache, Caddy and SSH), finds the attacks in them, and shows them live on a globe. Each attack comes with an explanation, the exact log lines, and a button that blocks the attacker in the server's firewall.
+ThreatMapX reads the logs your server already writes, finds the attacks in them, and shows them on a live globe. Every attack comes with an explanation, the exact log lines behind it, and a button that blocks the attacker in the server's firewall.
 
-![The dashboard with sample data](Screenshot.png)
+[![ThreatMapX: attack lines on a globe, one attacker's details, one country, and a replay](docs/media/demo.webp)](docs/media/demo.mp4)
 
-*Sample data: attacks found in two public log files and in the test lab.*
+*[Watch the full video](docs/media/demo.mp4) (28 seconds). It shows recorded sample data: attacks found in two public log files and in the test lab.*
+
+**[What it does](#what-it-does) · [Start it](#start-it) · [How well it works](#how-well-it-works) · [How it is built](#how-it-is-built)**
 
 ## What it does
 
-- **Finds attacks in web requests:** SQL injection, cross-site scripting, reading private files, running commands, known exploits, and searches for secret files such as `.env`. Disguised payloads are decoded first.
-- **Finds attacks in behaviour:** floods, page guessing, and password guessing on SSH and on login pages. It raises an alarm when an SSH login works after many failures.
-- **Shows them on a globe you can use:** each line runs from the attacker's country to your server. Click a line for the details, click a country to see and block its attackers, filter by kind, or replay the last 24 hours. Places are approximate, because an address only shows its country.
-- **Explains them:** what the attack is, whether it seems to have worked, and what to do. It says so when a log can't answer that.
-- **Blocks them:** by hand or automatically, for an hour or forever, with nftables. The dashboard shows a block as active only after the server confirms it.
-- **Protects you from yourself:** it refuses to block private addresses, Cloudflare, and your own never-block list. SSH can keep a second port that no block applies to.
-- **Keeps honest totals:** days running, attacks, blocks confirmed by the firewall, and false alarms. Only real traffic counts, never sample or test data.
+| | |
+|---|---|
+| **Finds attacks in web requests** | SQL injection, cross-site scripting, reading private files, running commands, known exploits, and searches for secret files such as `.env`. Disguised payloads are decoded first. |
+| **Finds attacks in behaviour** | Floods, page guessing, and password guessing on SSH and login pages. It raises an alarm when an SSH login works after many failures. |
+| **Shows them on a globe you can use** | Each line runs from the attacker's country to your server. Click a line or a country, filter by kind, or replay the last 24 hours. Places are approximate, because an address only shows its country. |
+| **Explains them** | What the attack is, whether it seems to have worked, and what to do. It says so when a log can't answer that. |
+| **Blocks them** | By hand or automatically, for an hour or forever. The dashboard shows a block as active only after the server's firewall confirms it. |
+| **Protects you from yourself** | It refuses to block private addresses, Cloudflare, and your own never-block list. SSH can keep a second port that no block applies to. |
+| **Keeps honest totals** | Days running, attacks, blocks and false alarms. Only real traffic counts, never sample or test data. |
+
+It reads nginx, Apache and Caddy access logs, and OpenSSH logs.
+
+![An attack opened in the dashboard: what happened, whether it worked, what to do, and the log lines](Screenshot.png)
 
 ## Start it
 
@@ -43,7 +51,7 @@ docker compose logs threatmapx | grep password
 
 Open http://localhost:8000 and log in with that password. Then either:
 
-- **Check a log file you have.** Choose *Check a log file* and pick an access log or SSH log.
+- **Check a log file you have.** Choose *Check a log file* and pick a web or SSH log.
 - **Watch a server live.** Choose *Servers*, *Connect a server*, and run the command it gives you on that server. It installs a small Python program with no dependencies as a background service.
 
 To watch another machine, ThreatMapX needs a public HTTPS address. Put a reverse proxy such as Caddy in front, and set `THREATMAPX_SECURE_COOKIES=true` and `THREATMAPX_TRUSTED_PROXIES=1`.
@@ -80,17 +88,19 @@ It can't see attacks in POST bodies, network floods such as SYN floods, or guess
 
 ## How it is built
 
-```
- your server                         ThreatMapX (one container)
-┌─────────────────────┐   HTTPS    ┌───────────────────────────────────────┐
-│ nginx, Apache, sshd │            │ parse → decode → rules + model        │
-│        │ logs       │   lines    │                    + behaviour        │
-│        ▼            │ ─────────► │                       │               │
-│      agent          │            │                   incidents ─► SQLite │
-│        │            │ ◄───────── │                       │               │
-│        ▼            │ block list │                       ▼ WebSocket     │
-│     nftables        │            │                   dashboard           │
-└─────────────────────┘            └───────────────────────────────────────┘
+```mermaid
+flowchart LR
+  subgraph server["Your server"]
+    logs["nginx, Apache, Caddy, sshd"] -->|logs| agent["Agent"]
+    agent --> nft["Firewall (nftables)"]
+  end
+  subgraph app["ThreatMapX, one container"]
+    parse["Parse and decode"] --> detect["Rules, model, behaviour"]
+    detect --> store[("Incidents (SQLite)")]
+    store -->|WebSocket| dash["Dashboard with globe"]
+  end
+  agent -->|"new lines over HTTPS"| parse
+  store -->|"block list"| agent
 ```
 
 | Folder | Contents |
@@ -107,8 +117,8 @@ Some decisions worth knowing:
 
 - **Rules first, model second.** Rules are precise and easy to check. The model only looks at what they missed, and its hits are hints that never block anyone automatically.
 - **No language model writes the explanations.** Attackers write the log lines, so they could give it instructions.
-- **The server asks, ThreatMapX never connects in.** The agent collects the block list itself, so no port has to be opened on your server.
-- **No address is sent to a lookup service.** Countries come from a local database file.
+- **The agent asks, ThreatMapX never connects in.** The agent collects the block list itself, so no port has to be opened on your server.
+- **Attackers' addresses are not sent to a lookup service.** Countries come from a local database file.
 
 ## Work on it
 
